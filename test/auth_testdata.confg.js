@@ -1,1 +1,1 @@
-﻿module.exports={ host: "", port: 27017, dbname: "testdb", login: "", pass: "" };
+﻿module.exports={"mongodb": { host: "127.0.0.1", port: 27017, dbname: "testdb", login: "admin", pass: "pass" },};

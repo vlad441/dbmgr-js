@@ -4,7 +4,7 @@
 
 - [Constructor: dbmgr_create(engine?, connection?)](#constructor-dbmgr_createengine-connection)
 	- [dbmgr.get(collectionName, id)](#dbmgrgetcollectionname-id)
-	- [dbmgr.set(collectionName, id)](#dbmgrsetcollectionname-id)
+	- [dbmgr.set(collectionName, id, replacement)](#dbmgrsetcollectionname-id-replacement)
 	- [dbmgr.setCollectionOpts()](#dbmgrsetcollectionopts)
 	- [dbmgr.import()](#dbmgrimport)
 - [MongoDB API specification wrapper](#mongodb-api-specification-wrapper)
@@ -76,9 +76,10 @@
 Достает документ из коллекции по идентификатору.
 **Возвращает**: `Promise {Document<Object>|null}`
 
-### dbmgr.set(collectionName, id)
+### dbmgr.set(collectionName, id, replacement)
 - `collectionName` {String} Название коллекции.
 - `id` {String|Number} Идентификатор документа в коллекции.
+- `replacement` {Document<Object>} Новый документ.
 
 Заменяет документ в коллекции. Если не находит документ с указанным `id`, вставляет новый документ.
 **Возвращает**: `Promise {Object}`
@@ -86,7 +87,7 @@
 ### dbmgr.setCollectionOpts()
 - `collectionName` {String} Название коллекции.
 - `options` *{Object}* Опции, которые требуется установить.
-	- `autoincrement` *{Boolean}* Определяет, использовать ли автоинкремент при вставке документов. 
+	- `autoincrement` *{Boolean}* Определяет, использовать ли автоинкремент при вставке документов.
 	По умолчанию, в движке `ram` установлен на: true, в остальных: false;
 
 Устанавливает опции для определенной коллекццтт возвращается в качестве метода при импорте библиотеки, этот метод возвращает основной объект `dbmgr`. Этот объект может иметь дополнительные методы для более удобной работы с данными.
@@ -100,7 +101,7 @@
 
 > NOTE: Текущая реализация этой функции подразумевает, что потребуется объем памяти, равный импортируемым данным.
 
-## Обертка спецификации MongoDB API 
+## Обертка спецификации MongoDB API
 Эти методы представляют собой частичную имитацию [спецификации](https://mongodb.github.io/node-mongodb-native/6.1/classes/Db.html) MongoDB API, позволяя использовать один и тот же синтаксис при переключении между различными базами данных.
 
 ### dbmgr.collection(collectionName)

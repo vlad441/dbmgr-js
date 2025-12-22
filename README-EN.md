@@ -1,13 +1,14 @@
-[![Version npm](https://img.shields.io/npm/v/dbmgr2.svg?logo=npm)](https://www.npmjs.com/package/dbmgr2) [![en](https://img.shields.io/badge/lang-English%20%F0%9F%87%AC%F0%9F%87%A7-white)](README-EN.md) [![ru](https://img.shields.io/badge/%D1%8F%D0%B7%D1%8B%D0%BA-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%F0%9F%87%B7%F0%9F%87%BA-white)](README.md) [![Github link](https://img.shields.io/badge/github-gray)](https://github.com/vlad441/dbmgr2)
+[![NPM Version][npm-version-image]][npm-url] [![Node.js Version][node-image]][node-url] [![README-ru][readme-en-link]](README-EN.md) [![README-en][readme-ru-link]](README.md)
 
 This library is an attempt to implement a universal wrapper for storing and working with data, aiming to include methods from popular databases, for example `mongodb`.
 This wrapper aims to simplify working with databases by providing a unified interface, while also offering its own solutions.
 
 - [Supported Implementations](#supported-implementations)
+- [Example](#example)
 - [Supported APIs](#supported-apis)
 
 ## Supported Implementations
-dbmgr2 allows the inclusion of external `engine` modules, imported from `./engines`. 
+dbmgr2 allows the inclusion of external `engine` modules, imported from `./engines`.
 Each of these modules should implement methods from [Supported APIs](#supported-apis)
 At the moment, the following solutions are implemented:
 - `ram` - an implementation for working in RAM, primarily emulating MongoDB behavior.
@@ -15,8 +16,8 @@ At the moment, the following solutions are implemented:
 
 ## Example
 ```js
-let DBMgr = require("dbmgr2"); 
-const performance = require("perf_hooks").performance; 
+let DBMgr = require("dbmgr2");
+const performance = require("perf_hooks").performance;
 
 dbmgr = DBMgr(); // "ram" engine is used by default
 
@@ -46,3 +47,10 @@ async function example(){ console.log("============ Engine: ", dbmgr.engine); le
 ## Supported APIs
 At the moment, only a partial implementation of the [specification](https://mongodb.github.io/node-mongodb-native/6.1/classes/Db.html) of the MongoDB API is supported.
 You can learn more about the implemented methods in the [documentation](docs/dbmgr-en.md).
+
+[npm-version-image]: https://img.shields.io/npm/v/dbmgr2.svg?logo=npm
+[npm-url]: https://www.npmjs.com/package/dbmgr2
+[node-image]: https://img.shields.io/badge/node-%3E=8-brightgreen.svg
+[node-url]: https://nodejs.org/en/download
+[readme-en-link]: https://img.shields.io/badge/lang-English%20%F0%9F%87%AC%F0%9F%87%A7-white
+[readme-ru-link]: https://img.shields.io/badge/%D1%8F%D0%B7%D1%8B%D0%BA-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9%20%F0%9F%87%B7%F0%9F%87%BA-white

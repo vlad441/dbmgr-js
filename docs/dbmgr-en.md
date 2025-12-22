@@ -4,7 +4,7 @@
 
 - [Constructor: dbmgr_create(engine?, connection?)](#constructor-dbmgr_createengine-connection)
 	- [dbmgr.get(collectionName, id)](#dbmgrgetcollectionname-id)
-	- [dbmgr.set(collectionName, id)](#dbmgrsetcollectionname-id)
+	- [dbmgr.set(collectionName, id, replacement)](#dbmgrsetcollectionname-id-replacement)
 	- [dbmgr.setCollectionOpts()](#dbmgrsetcollectionopts)
 	- [dbmgr.import()](#dbmgrimport)
 - [MongoDB API specification wrapper](#mongodb-api-specification-wrapper)
@@ -69,9 +69,10 @@
 This constructor is returned as a method when importing the library, this method returns the main `dbmgr` object. This object may have additional methods for more convenient data handling.
 **Returns**: `{dbmgr<Object>}`: an instance of the `dbmgr` object
 
-### dbmgr.get(collectionName, id)
+### dbmgr.get(collectionName, id, replacement)
 - `collectionName` {String} Name of the collection.
 - `id` {String|Number} Identifier of the document in the collection.
+- `replacement` {Document<Object>} New Document.
 
 Fetches a document from the collection by its identifier.
 **Returns**: `Promise {Document<Object>|null}`
@@ -86,7 +87,7 @@ Replaces a document in the collection. If it does not find a document with the s
 ### dbmgr.setCollectionOpts()
 - `collectionName` {String} Collection name.
 - `options` *{Object}* Options to set.
-	- `autoincrement` *{Boolean}* Determines whether to use auto-increment when inserting documents. 
+	- `autoincrement` *{Boolean}* Determines whether to use auto-increment when inserting documents.
 	By default, in the `ram` engine it's set to: true; in others: false.
 
 Sets options for a specific collection. This method is returned when importing the library and returns the main `dbmgr` object. This object might have additional methods for more convenient data handling.

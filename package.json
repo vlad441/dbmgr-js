@@ -1,13 +1,21 @@
 {
   "name": "dbmgr2",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Universal shell for storing and working with data",
   "main": "dbmgr.js",
-  "repository": "vlad441/dbmgr2",
-  "engines" : { "node" : ">=12"},
+  "repository": "vlad441/dbmgr-js",
+  "engines" : { "node" : ">=8"},
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
+  "keywords": [
+	"storage",
+	"database",
+    "backend",
+    "wrapper",
+	"data storage",
+	"in-memory support"
+  ],
   "author": "Vlad441",
   "license": "CC0"
 }

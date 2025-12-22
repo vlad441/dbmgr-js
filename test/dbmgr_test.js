@@ -1,6 +1,6 @@
 ﻿let DBMgr = require("../dbmgr.js"); let rl = require('readline').createInterface({input: process.stdin}); 
 const performance = require("perf_hooks").performance; let dbmgr=[]; engines=["ram","mongodb"];
-for(let i in engines){ let dbconn = require("./auth_testdata.confg.js"); dbmgr.push(DBMgr(engines[i], dbconn)); }
+for(let i in engines){ let dbconn = require("./auth_testdata.confg.js")["mongodb"]; dbmgr.push(DBMgr(engines[i], dbconn)); }
 let collection=[]; let stats={ok:0,errors:0};
 
 (async function(){
