@@ -1,7 +1,7 @@
 // Unofficial minimal MongoDB driver special for dbmgr
 const net = require('net'); const tls=require('tls'); const crypto = require('crypto');
-const myBSON = require("../lib/myBSON.js"); const ADMDB="admin"; //const OPMSG_SUPPORT=6;
-const OPMSG_SUPPORT=999; //999 ONLY THE TEST
+const myBSON = require("../lib/myBSON.js"); const ADMDB="admin"; const OPMSG_SUPPORT=6;
+//const OPMSG_SUPPORT=999; //999 ONLY THE TEST
 
 let engine = { wire:{},
 	connect(){ this._init(); let connection=this.connection; let mgr=this; return new Promise(function(resolve, reject){
@@ -35,8 +35,8 @@ let engine = { wire:{},
 	// === TODO: Затестить запись и поиск по ObjectID
 	// === TODO: Несколько IP адресов MongoDB, пул подключений из сокетов.
 	async find(collectionName, filter={}, options={}){ if(options.fields){ options.projection=options.fields; delete options.fields; } let dbname = this.connection.dbname;
-		options=Object.assign({find: collectionName, filter}, options, {$db: dbname});
-		let resp = await this.WireReq(options, {});
+		if("id" in filter){ filter._id=filter.id; delete filter.id; }
+		options=Object.assign({find: collectionName, filter}, options, {$db: dbname}); let resp = await this.WireReq(options, {});
 		if(resp.body[0]&&resp.body[0].cursor){ return resp.body[0].cursor.firstBatch; }else{ return resp.body; }
 	},
 	async findOne(collectionName, filter={}, options={}){ options.limit=1;
@@ -47,24 +47,25 @@ let engine = { wire:{},
 	insertOne(collectionName, document, options={}){ return this._insertDocuments(collectionName, [document], options); },
 	async _insertDocuments(collectionName, documents, options={}, trys=0){ let insertedIds=[];
 		if(this.collections[collectionName]&&this.collections[collectionName].opts.autoincrement){
-			for(let doc of documents){ if(!("_id" in doc)||trys>=1){ doc._id=this._assignID(collectionName); insertedIds.push(doc._id); } } }
+			for(let doc of documents){ if("id" in doc){ doc._id=doc.id; }
+			if(!("_id" in doc)||trys>=1){ doc._id=this._assignID(collectionName); insertedIds.push(doc._id); } } }
 
 		let resp1 = await this.WireReq({insert: collectionName, documents, $db: this.connection.dbname});
 		if(resp1.body[0].writeErrors){
 			if(this.collections[collectionName]&&this.collections[collectionName].opts.autoincrement&&trys<1){
 				await this._CalcNextID(collectionName); return this._insertDocuments(collectionName, documents, {}, ++trys); }
-			return {insertedCount: 0, insertedIds:[], ok:false, reason:"("+resp1.body[0].writeErrors[0].errmsg+")"};
-		} return {insertedCount: resp1.body[0].n, insertedIds, ok:true};
+			return {inserted: 0, insertedIds:[], ok:false, reason:"("+resp1.body[0].writeErrors[0].errmsg+")"};
+		} return {inserted: resp1.body[0].n, insertedIds, ok:true};
   },
 
-	update(collectionName, filter, update, options={}){ options.multi=false; return this.updateOne(collectionName, filter, update, options); },
-	updateMany(collectionName, filter, update, options={}){ options.multi=true; return this._updateDocuments(collectionName, filter, update, options); },
 	updateOne(collectionName, filter, update, options={}){ options.multi=false; return this._updateDocuments(collectionName, filter, update, options); },
+	updateMany(collectionName, filter, update, options={}){ options.multi=true; return this._updateDocuments(collectionName, filter, update, options); },
 	async _updateDocuments(collectionName, filter, update, options={}){ if(!options.upsert){ options.upsert=false; }
+		if("id" in filter){ filter._id=filter.id; delete filter.id; }
 		let resp = await this.WireReq({update: collectionName, updates:
 			[{q:filter, u:update, upsert:options.upsert, multi:options.multi}], $db: this.connection.dbname});
-		let ret = { matchedCount:resp.body[0].n, modifiedCount:resp.body[0].nModified }
-		if(resp.upserted){ ret.upsertedCount=resp.upserted.length; resp.upsertedId=resp.upserted[0]._id; } return ret;
+		let ret = { ok:resp.body[0].nModified?true:false, matched:resp.body[0].n, modified:resp.body[0].nModified }
+		if(resp.upserted){ ret.upserted=resp.upserted.length; resp.upsertedId=resp.upserted[0]._id; } return ret;
 	},
 
 	replace(collectionName, filter={}, replacement={}, options={}){ options.multi=false; return this._updateDocuments(collectionName, filter, replacement, options); },
@@ -73,8 +74,9 @@ let engine = { wire:{},
 	deleteOne(collectionName, filter={}){ return this._deleteDocuments(collectionName, filter, limit=1); },
     deleteMany(collectionName, filter={}){ return this._deleteDocuments(collectionName, filter); },
     async _deleteDocuments(collectionName, filter={}, limit=0){
+		if("id" in filter){ filter._id=filter.id; delete filter.id; }
 		let resp = await this.WireReq({delete: collectionName, deletes: [{q:filter, limit}], $db: this.connection.dbname});
-		if(resp.body[0].n){ return { deletedCount:resp.body[0].n, ok:true } }else{ return { deletedCount:0, ok:false } }
+		return { ok:resp.body[0].n?true:false, deleted:resp.body[0].n } }
     },
 	countDocuments(collectionName, filter={}){ return this.elemsCount(collectionName, filter); },
 	async stats(collectionName){ let db = this.db; let resp; if(collectionName===undefined||collectionName===null||collectionName==="")
@@ -84,6 +86,7 @@ let engine = { wire:{},
     // ====== other functions =====
 	count: (collectionName, filter) => this.elemsCount(collectionName, filter),
 	async elemsCount(collectionName, filter={}){
+		if("id" in filter){ filter._id=filter.id; delete filter.id; }
 		let resp = await this.WireReq({aggregate: collectionName, pipeline: [ { $match: filter },
 			{ $group: { _id: null, count: {$sum: 1}}} ], cursor : { }, $db: this.connection.dbname});
 		if(resp.body[0].cursor.firstBatch[0]){ return resp.body[0].cursor.firstBatch[0].count; }else{ return 0; } },
@@ -199,7 +202,7 @@ async function WireReq(jsons, options={}){ if(!options.flags){ options.flags={};
 
 function WireMessage(opCode=2013, flags={}, jsons){ if(typeof(opCode==="string")){ if(opCode==="OP_MSG"){ opCode=2013; }else if(opCode==="OP_QUERY"){ opCode=2004; }
  		else if(opCode==="OP_INSERT"){ opCode=2002; }else if(opCode==="OP_UPDATE"){ opCode=2001; }else if(opCode==="OP_DELETE"){ opCode=2006; } }
-	let requestId = cache.requestId++; if(cache.requestId>9999999){ cache.requestId=0; } let opflags = Buffer.alloc(4); // 2-4 байта флагов (по умолчанию байты в 0)
+	let requestId = cache.requestId++; if(cache.requestId > 0x7FFFFFF0){ cache.requestId=0; } let opflags = Buffer.alloc(4); // 2-4 байта флагов (по умолчанию байты в 0)
 	if(flags.raw){ opflags=myBSON.BitsWriteLE(opflags, flags.raw, 0); }
 
 	if(opCode===2004){ if(!("NumberToSkip" in flags)){ flags.NumberToSkip=0; } if(!("NumberToReturn" in flags)){ flags.NumberToReturn=-1; }
@@ -247,10 +250,5 @@ function WireParse(buff){ let offset=0; let header={}; // Парсинг заг�
         }else{ throw new Error(`WireParse: Unsupported OP_MSG section type: ${sectionType}`); }
     } return { header, opflags, body:jsons };
 }
-
-//let bson_ex = myBSON.serialize({vasso:"nani deska", hui:21,her:22.22,obj:{o:{a:"1212"}},jj:{}});
-//let bson_ex = myBSON.serialize({o:"o",obj:{},vasso:{}});
-let wiremsg = WireMessage(2013, flags={}, [{vasso:"nani deska", hui:21,her:22.22,obj:{o:{a:"1212"}},jj:{}},
-	{ha:34, l:{j:"j", arr:[1,2,"33",Buffer.alloc(2)]}}, {arr:[31,12,"453",Buffer.alloc(2)]}, {undef:[null,undefined]}]); console.log("WireTest(body):", WireParse(wiremsg).body);
 
 module.exports=engine;

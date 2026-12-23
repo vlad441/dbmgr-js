@@ -8,18 +8,19 @@ This wrapper aims to simplify working with databases by providing a unified inte
 - [Supported APIs](#supported-apis)
 
 ## Supported Implementations
-dbmgr2 allows the inclusion of external `engine` modules, imported from `./engines`.
-Each of these modules should implement methods from [Supported APIs](#supported-apis)
-At the moment, the following solutions are implemented:
-- `ram` - an implementation for working in RAM, primarily emulating MongoDB behavior.
-- `mongodb` - provides wrappers over MongoDB driver methods.
+dbmgr-js allows plugging in external `engine` modules imported from `./engines`.
+Any of these modules must implement the methods listed in [Supported APIs](#supported-apis).
+Currently, the following implementations are available:
+- `ram` — an in-memory implementation that mostly mimics MongoDB behavior.
+- `mongodb` — contains a minimal MongoDB driver implementation.
+- `mysql` — contains a minimal MySQL driver implementation.
 
 ## Example
 ```js
-let DBMgr = require("dbmgr2");
+let DBMgr = require("dbmgr-js");
 const performance = require("perf_hooks").performance;
 
-dbmgr = DBMgr(); // "ram" engine is used by default
+let dbmgr = DBMgr.Create(); // "ram" engine is used by default
 
 let mongo_conn = { // your mongodb connection data;
 	host: "", port: 27017, dbname: "",
@@ -27,7 +28,7 @@ let mongo_conn = { // your mongodb connection data;
 
 (async function(){
 	await example(); // operations are performed directly in memory
-	dbmgr = DBMgr("mongodb", mongo_conn); // switching the database
+	dbmgr = DBMgr.Create("mongodb", mongo_conn); // switching the database
 	example(); // wrapper methods remain the same
 })();
 
@@ -48,8 +49,8 @@ async function example(){ console.log("============ Engine: ", dbmgr.engine); le
 At the moment, only a partial implementation of the [specification](https://mongodb.github.io/node-mongodb-native/6.1/classes/Db.html) of the MongoDB API is supported.
 You can learn more about the implemented methods in the [documentation](docs/dbmgr-en.md).
 
-[npm-version-image]: https://img.shields.io/npm/v/dbmgr2.svg?logo=npm
-[npm-url]: https://www.npmjs.com/package/dbmgr2
+[npm-version-image]: https://img.shields.io/npm/v/dbmgr-js.svg?logo=npm
+[npm-url]: https://www.npmjs.com/package/dbmgr-js
 [node-image]: https://img.shields.io/badge/node-%3E=8-brightgreen.svg
 [node-url]: https://nodejs.org/en/download
 [readme-en-link]: https://img.shields.io/badge/lang-English%20%F0%9F%87%AC%F0%9F%87%A7-white

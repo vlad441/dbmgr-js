@@ -1,80 +1,60 @@
 const net = require('net'); const tls = require('tls'); const dgram = require("dgram");
-const fs = require('fs'); const myBSON = require("../lib/myBSON.js");
+const fs = require('fs'); const CBOR = require("../lib/myCBOR.js"); const ram = require("./ram.js"); let RPC_DEBUG=false;
 
-let engine = {
-	connect(){ let connection=this.connection; let mgr=this; return new Promise(function(resolve, reject){
-		if(this.socket&&!this.socket.destroyed){ return false; } let eventname="connect";
-		if(connection.tls){ mgr.socket = new tls.connect({port: connection.port, host: connection.host,
-				timeout: 5000, rejectUnauthorized:(!connection.tlsAllowInvalidCertificates) }); eventname="secureConnect";
-		}else{ mgr.socket = net.createConnection({port: connection.port, host: connection.host}); }
-		mgr.socket.once(eventname, async function(){ mgr.socket.data={}; console.log("Успешное "+eventname+" подключение");
-		  mgr.socket.on("data", (data)=>SockBSONSplit(mgr.socket, data));
-			//Authentification
-		  //let resp = await mgr._MongoAuth(); mgr.socket._wireprotocol=mgr.wire;
-			resolve(true);
-		});
-		mgr.socket.on('error', (error) => { this.connected=false; mgr.socket.destroy(); reject(error); });
-		mgr.socket.on('close', () => { this.connected=false; });
-	});},
-	async close(){ this.socket.destroy(); return true; },
-	// ====== mongodb wire: Collections ======
-	listDatabases(){ return this.RPCQuery({ method:"listDatabases", params:[]}); },
-	listCollections(){ return this.RPCQuery({ method:"listCollections", params:[]}); },
-	createCollection(collectionName, options){ return this.RPCQuery({ method:"createCollection", params:[collectionName, options]}); },
-	dropCollection(collectionName, options){ return this.RPCQuery({ method:"dropCollection", params:[collectionName, options]}); },
-	// ====== mongodb wire: CRUD ======
-	find(collectionName, filter, options){ return this.RPCQuery({ method:"find", params:[collectionName, filter, options]}); },
-	findOne(collectionName, filter, options){ return this.RPCQuery({ method:"findOne", params:[collectionName, filter, options]}); },
+let engine = Object.assign({}, ram); engine.RPCCall=RPCCall; engine.RPCQuery=RPCQuery;
 
-	insert(collectionName, document, options){ return this.RPCQuery({ method:"insert", params:[collectionName, document, options]}); },
-	insertMany(collectionName, documents, options){ return this.RPCQuery({ method:"insertMany", params:[collectionName, documents, options]}); },
-	insertOne(collectionName, document, options){ return this.RPCQuery({ method:"insertOne", params:[collectionName, document, options]}); },
+const rpcMethods = ["listDatabases", "listCollections", "createCollection", "dropCollection", "find",
+	"_insertDocuments", "_updateDocuments", "_replaceDocuments", "_deleteDocuments", 
+	"stats", "elemsCount", "loadDb", "saveDb"];
+rpcMethods.forEach(fName => { 
+	if(RPC_DEBUG){ engine[fName] = function(...args){ console.log(`[#RPC engine] ${fName} подмешан успешно.`); return this.RPCCall(fName, args); }; }
+	else{ engine[fName] = function(...args){ return this.RPCCall(fName, args); }; } }); 
 
-	update(collectionName, filter, update, options){ return this.RPCQuery({ method:"update", params:[collectionName, filter, update, options]}); },
-	updateMany(collectionName, filter, update, options){ return this.RPCQuery({ method:"updateMany", params:[collectionName, filter, update, options]}); },
-	updateOne(collectionName, filter, update, options){ return this.RPCQuery({ method:"updateOne", params:[collectionName, filter, update, options]}); },
-
-	replace(collectionName, filter, replacement, options){ return this.RPCQuery({ method:"replace", params:[collectionName, filter, replacement, options]}); },
-	replaceOne(collectionName, filter, replacement, options){ return this.RPCQuery({ method:"replaceOne", params:[collectionName, filter, replacement, options]}); },
-
-	deleteOne(collectionName, filter){ return this.RPCQuery({ method:"deleteOne", params:[collectionName, filter]}); },
-	deleteMany(collectionName, filter){ return this.RPCQuery({ method:"deleteMany", params:[collectionName, filter]}); },
-	countDocuments: (collectionName, filter) => this.elemsCount(collectionName, filter),
-	stats(collectionName){ return this.RPCQuery({ method:"stats", params:[collectionName]}); },
-    // ====== other functions =====
-	count: (collectionName, filter) => this.elemsCount(collectionName, filter),
-	elemsCount(collectionName, filter={}){ return this.RPCQuery({ method:"elemsCount", params:[collectionName, filter]}); },
-	users:{
-		async list(dbname="admin", options={}){  },
-	}, RPCQuery,
-};
+engine.connect = function(){ let connection=this.connection; let mgr=this; return new Promise(function(resolve, reject){
+	if(mgr.socket&&!mgr.socket.destroyed){ return false; } let eventname="connect";
+	if(connection.tls){ mgr.socket = new tls.connect({port: connection.port, host: connection.host,
+			timeout: 5000, rejectUnauthorized:(!connection.tlsAllowInvalidCertificates) }); eventname="secureConnect";
+	}else{ mgr.socket = net.createConnection({port: connection.port, host: connection.host}); }
+	mgr.socket.once(eventname, function(){ console.log("Успешное "+eventname+" подключение"); 
+		mgr.socket.data={auth: false, rawbuf: Buffer.alloc(0), datasz: [0,0], };
+		mgr.socket.on("data", (data)=>CBORSplit.call(mgr, mgr.socket, data)); resolve(true); });
+	mgr.socket.once("error", (error) => { mgr.connected=false; mgr.socket.destroy(); reject(error); });
+	mgr.socket.once("close", () => { mgr.connected=false; });
+}); },
+engine.close = function(){ this.socket.destroy(); return true; }
 
 let cache={ reqId: 0, requests:{} };
-		 
-function SockBSONSplit(socket, buff){ socket.data.buff=Buffer.concat([socket.data.buff, buff]);
-    while(true){ if(socket.data.buff.length < 4){ break; } let bSize = BSON.readSz(socket.data.buff, 0);
-        if(socket.data.buff.length < bSize){ break; } OnMessage(socket, socket.data.rawdata.slice(0, socket.data.datasize[1]));
-        socket.data.buff = socket.data.buff.slice(bSize); } }
 
-function OnMessage(socket, msgdata){ console.log("OnMessage:", msgdata);
-	let parsed = myBSON.parse(msgdata); let reqId = parsed.reqId;
-	if(cache.requests[reqId]){ cache.requests[reqId].resolve(parsed.resp); delete cache.requests[reqId]; } }
+// ========= CBOR Packet Parser =========
+function CBORSplit(socket, chunk){ const sdata=socket.data, mgr=this; sdata.rawbuf = Buffer.concat([sdata.rawbuf, chunk]); 
+	let cbst = {offset: 0}, dsz = sdata.datasz; //if(!sdata.datasz){ sdata.rawbuf=Buffer.alloc(0); sdata.datasz=[0,0]; }
+	while(sdata.rawbuf.length>0){ let bf = sdata.rawbuf;
+		if(dsz[1]===0){ cbst.offset=0; let len = CBOR.parseLen(bf, cbst); if(len>0){ dsz[0]=cbst.offset; dsz[1]=len; }else{ break; } }
+		if(bf.length < dsz[0]+dsz[1]) break; const body = bf.slice(dsz[0], dsz[0]+dsz[1]); sdata.rawbuf = bf.slice(dsz[0]+dsz[1]); dsz[0]=0; dsz[1]=0;
+		try{ onRpcMsg.call(mgr, socket, CBOR.parse(body)); }catch(e){ console.error("CBORSplit err:", e); } } }
 
-function RPCQuery(request, opts={}){ let socket=this.socket||opts.socket, params=[]; opts.socket=socket; for(let param of request.params){
-		if(typeof(param)!=="undefined"){ params.push(param); } } request.params=params; return TCPQuery(request, opts); }
+// ========== RPC Requests Handler ==========
 
-function TCPQuery(request, opts={}){ let socket=this.socket||opts.socket;
-	let reqId = cache.reqId++; if(cache.reqId>9999999){ cache.reqId=0; }
-  request.reqId=reqId; request = myBSON.serialize(request); cache.requests[reqId]={};
-	cache.requests[reqId].promise=new Promise((resolve, reject) => {
-				cache.requests[reqId].resolve = resolve; cache.requests[reqId].reject = reject;
-		setTimeout(() => { reject("TCPQuery: Request "+reqId+" timeout expired."); delete cache.requests[reqId]; }, 3000);
-	});	SockWrite(socket, request); //console.log("========= SEND:",myBSON.parse(request));// SEND LOG:
+function onRpcMsg(socket, body){ if(RPC_DEBUG) console.log("OnMessage:", body); let reqId = body.reqId, req=cache.requests[reqId];
+	if(reqId!=null&&req){ req.resolve(body); CompleteReq(reqId); return; } }
+
+async function RPCCall(fName, args){ let socket=this.socket||opts.socket; let r=await TCPQuery(this.socket, { fName, args }); 
+	if(r.rsp!==undefined){ return r.rsp; }else{ return Promise.reject(r.err); } }
+async function RPCQuery(request, opts={}){ let socket=this.socket||opts.socket; opts.socket=socket; return TCPQuery(this.socket, request); }
+
+function TCPQuery(socket, req={}, timeout=3000){ let reqId = cache.reqId++; if(cache.reqId>0xFFFFFFFE) cache.reqId=0; req.reqId=reqId;
+	let promise=new Promise((resolve, reject) => { 
+		let timer=setTimeout(() => { reject("TCPQuery: Request "+reqId+" timeout expired."); delete cache.requests[reqId]; }, timeout);
+		cache.requests[reqId] = { resolve, reject, timer }; 
+	}); cache.requests[reqId].promise=promise; sendMsg(socket, req); //console.log("========= SEND(Obj):",request); // SEND LOG:
 	return cache.requests[reqId].promise; }
+	
+function CompleteReq(reqId){ clearTimeout(cache.requests[reqId].timer); delete cache.requests[reqId]; }
 
 // =========================================
 
-function SockWrite(socket, data){ if(socket.write){ socket.write(data); return; }
-  else{ socket.send(data, socket.rinfo.port, socket.rinfo.address); return; } }
+function CBORPacket(obj={}){ let packet = CBOR.serialize(obj); let lenBuf=Buffer.alloc(CBOR._calcLenSz(packet.length));
+	CBOR.writeLen(lenBuf, packet.length); return Buffer.concat([lenBuf, packet]); }
+function sendMsg(socket, obj={}){ socket.write(CBORPacket(obj)); }
 
 module.exports=engine;

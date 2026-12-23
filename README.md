@@ -8,18 +8,19 @@
 - [Поддерживаемые API](#поддерживаемые-api)
 
 ## Поддерживаемые реализации
-dbmgr2 позволяет подключать внешние модули `engine`, которые импортируются из `./engines`.
+dbmgr-js позволяет подключать внешние модули `engine`, которые импортируются из `./engines`.
 В любом из этих модулей должны быть реализованы методы из [Поддерживаемые API](#поддерживаемые-api)
 На данный момент, реализованы следующие решения:
 - `ram` - реализация для работы в оперативной памяти, в основном имитирует поведение MongoDB.
-- `mongodb` - содержит обертки над методами драйвера MongoDB.
+- `mongodb` - содержит минимальную реализацию драйвера MongoDB.
+- `mysql` - одержит минимальную реализацию драйвера MySQL.
 
 ## Пример
 ```js
-let DBMgr = require("dbmgr2");
+let DBMgr = require("dbmgr-js");
 const performance = require("perf_hooks").performance;
 
-dbmgr = DBMgr(); // по умолчанию используется движок "ram"
+let dbmgr = DBMgr.Create(); // по умолчанию используется движок "ram"
 
 let mongo_conn = { //ваши данные для подключения к базе mongodb;
 	host: "", port: 27017, dbname: "",
@@ -27,7 +28,7 @@ let mongo_conn = { //ваши данные для подключения к ба
 
 (async function(){
 	await example(); // выполняем операции прямо в памяти
-	dbmgr = DBMgr("mongodb", mongo_conn); // меняем базу данных
+	dbmgr = DBMgr.Create("mongodb", mongo_conn); // меняем базу данных
 	example(); // методы обертки остаются прежними
 })();
 
@@ -50,8 +51,8 @@ function TimeToMs(time){ return Number((time).toFixed(3)); }
 На данный момент поддерживается только частичная реализация [спецификации](https://mongodb.github.io/node-mongodb-native/6.1/classes/Db.html) MongoDB API.
 Более подробно с реализованными методами вы можете ознакомиться в [документации](docs/dbmgr-ru.md)
 
-[npm-version-image]: https://img.shields.io/npm/v/dbmgr2.svg?logo=npm
-[npm-url]: https://www.npmjs.com/package/dbmgr2
+[npm-version-image]: https://img.shields.io/npm/v/dbmgr-js.svg?logo=npm
+[npm-url]: https://www.npmjs.com/package/dbmgr-js
 [node-image]: https://img.shields.io/badge/node-%3E=8-brightgreen.svg
 [node-url]: https://nodejs.org/ru/download
 [readme-en-link]: https://img.shields.io/badge/lang-English%20%F0%9F%87%AC%F0%9F%87%A7-white

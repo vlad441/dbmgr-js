@@ -1,6 +1,6 @@
 {
-  "name": "dbmgr2",
-  "version": "0.0.3",
+  "name": "dbmgr-js",
+  "version": "0.0.4-rc.1",
   "description": "Universal shell for storing and working with data",
   "main": "dbmgr.js",
   "repository": "vlad441/dbmgr-js",

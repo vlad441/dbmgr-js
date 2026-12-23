@@ -5,7 +5,7 @@ class LWWRegister {
   }
 
   write(value, timestamp) {
-    if (timestamp > this.timestamp) {
+    if (timestamp > this.timestamp){
       this.value = value;
       this.timestamp = timestamp;
     }

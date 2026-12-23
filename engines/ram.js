@@ -1,22 +1,38 @@
+class Collection {
+	constructor(name="", opts={}){
+		this.name = name;
+		this.opts = { autoincrement: opts.autoincrement, nextid: 0 };
+		this.indexes = {};
+		this.lastUpd = null;
+		this.data = {};
+		
+		if(opts.autoincrement===undefined){ this.opts.autoincrement=true; }
+	}
+}
+
+class RamCollection extends Collection { constructor(name="", opts={}){ super(name, opts); } }
+
 let engine = {
 	async connect(){ this.connected=true; return true; },
 	async close(){ this.connected=false; return true; },
-	async listDatabases(){ return []; }, // Resp: [ 'admin', 'local', 'db1', ... , "dbN" ];
-	async listCollections(){ let resp1=[]; for(let key in this.collections){ resp1.push(key); } return resp1;
-	}, // Resp: [ 'collection1', ... , "collectionN" ];
+	
+	//async get(cName="", id){ if(!this.collections[cName]){ throw "Collection \""+cName+"\" not exists"; return; } return this.collections[cName].data[id]; },
+	
 	// ====== mongodb wrapper (partial specification) ======
-	async createCollection(name, options={}){ if(!this.collections[name]){ this.collections[name] = this._newCollection(options); return true; }else{ return false; } },
-	async dropCollection(name, options={}){ if(this.collections[name]){ delete this.collections[name]; return true; }else{ return false; } },
-
+	async listDatabases(){ return []; }, // Resp: [ 'admin', 'local', 'db1', ... , "dbN" ];
+	async listCollections(){ return Object.keys(this.collections); }, // Resp: [ 'collection1', ... , "collectionN" ];
+	async createCollection(name="", options={}){ if(!this.collections[name]){ this.collections[name] = new RamCollection(name, options); return true; }else{ return false; } },
+	async dropCollection(name="", options={}){ if(this.collections[name]){ delete this.collections[name]; return true; }else{ return false; } },
+	
+	// === CRUD wrapper ===
 	// TODO: lastUpdated parameter in tables
-	async find(collectionName, filter={}, options={}){ let result = []; if(options.fields){ options.projection=options.fields; delete options.fields; }
-		if(!this.collections[collectionName]){ throw "Collection \""+collectionName+"\" not exists"; return; }
-		if(typeof(filter._id)==="number"||typeof(filter._id)==="string"){ if(this.collections[collectionName].data[filter._id]){
-			result.push(this.collections[collectionName].data[filter._id]); }else{ return []; } }
+	async find(cName, filter={}, options={}){ let result = []; if(!this.collections[cName]){ throw "Collection \""+cName+"\" not exists"; return; }
+		let cData = this.collections[cName].data;
+		if(FastCheckID(filter)){ if(cData[filter.id]){ result.push(cData[filter.id]); }else{ return []; } }
 		else{
-			for (let key in this.collections[collectionName].data){
-				if (mongo_match(this.collections[collectionName].data[key], filter)){ if(options.skip && options.skip>0){ options.skip--; continue; }
-					result.push(this.collections[collectionName].data[key]);
+			for(let key in cData){
+				if(mongo_match(cData[key], filter)){ if(options.skip && options.skip>0){ options.skip--; continue; }
+					result.push(cData[key]);
 					if(options.limit&&result.length>=options.limit&&!("sort" in options)&&!("nativesort" in options)){ break; } }
 			}
 			if(options.sort){ let [sortField, sortOrder] = Object.entries(options.sort)[0]; quickSort_v2(result, sortField.split("."), sortOrder); }
@@ -27,88 +43,90 @@ let engine = {
 			}
 		}
 		if(options.limit&&result.length>options.limit){ result=result.slice(0, options.limit); }
-		if(options.projection){ result = result.map(doc => mongo_projectFields(doc, options.projection)); } return result;
+		if(options.fields){ result = result.map(doc => mongo_projectFields(doc, options.fields)); } return result; //return Object.freeze(result);?
 	},
 
-	async findOne(collectionName, filter, options={}){ options.limit=1;
-		let resp = await this.find(collectionName, filter, options); if(resp.length<=0){ return null; }else{ return resp[0]; } },
+	async findOne(cName, filter, options={}){ options.limit=1;
+		let resp = await this.find(cName, filter, options); if(resp.length<=0){ return null; }else{ return resp[0]; } },
 
-	insert(collectionName, document, options={}){ return this._insertDocuments(collectionName, [document], options, false); },
-	insertMany(collectionName, documents, options={}){ return this._insertDocuments(collectionName, documents, options, true); },
-	insertOne(collectionName, document, options={}){ return this._insertDocuments(collectionName, [document], options, false); },
-	async _insertDocuments(collectionName, documents=[], options={}, insertMany = false){ resp={insertedCount:0, insertedIds:[], ok:false};
-	    if(!this.collections[collectionName]){ throw "Collection \""+collectionName+"\" not exists"; return; }
-	    for(let doc of documents){ doc=JSON.parse(JSON.stringify(doc)); //Cloning an object to eliminate potential problems with references
-			let id = doc._id; if(id===undefined){ id=this._assignID(collectionName); }
-			if(id in this.collections[collectionName].data){
-				if(this.collections[collectionName].opts.autoincrement&&!("_id" in doc)){
-					await this._CalcNextID(collectionName); id=this._assignID(collectionName); }
-				if(id in this.collections[collectionName].data){ resp.reason="duplicate _id in collection "+collectionName+": (_id: "+id+")"; return resp; } }
-			if(id!==undefined){ doc._id = id; } this.collections[collectionName].data[id] = doc; resp.insertedIds.push(id);
-			resp.insertedCount++; if(!insertMany) break;
+	insert(cName, document, options={}){ return this._insertDocuments(cName, [document], options, false); },
+	insertMany(cName, documents, options={}){ return this._insertDocuments(cName, documents, options, true); },
+	insertOne(cName, document, options={}){ return this._insertDocuments(cName, [document], options, false); },
+	async _insertDocuments(cName, documents=[], options={}, insertMany = false){ resp={inserted:0, insertedIds:[], ok:false};
+	    if(!this.collections[cName]){ throw "Collection \""+cName+"\" not exists"; return; }
+	    for(let doc of documents){ doc=FastClone(doc); //Cloning an object to eliminate potential problems with references
+			let id = doc.id; if(id===undefined){ id=this._assignID(cName); } let cData = this.collections[cName].data;
+			if(id in cData){
+				if(this.collections[cName].opts.autoincrement&&!("id" in doc)){
+					await this._CalcNextID(cName); id=this._assignID(cName); }
+				if(id in cData){ resp.reason="duplicate id in collection "+cName+": (id: "+id+")"; return resp; } }
+			if(id!==undefined){ doc.id = id; } cData[id] = doc; resp.insertedIds.push(id);
+			resp.inserted++; if(!insertMany) break;
 	    } if(resp.insertedIds.length===1){ resp.insertedId=resp.insertedIds[0]; } resp.ok=true; return resp;
 	},
 
-	async update(collectionName, filter, update){ return this._updateDocuments(collectionName, filter, update, false); },
-	async updateMany(collectionName, filter, update){ return this._updateDocuments(collectionName, filter, update, true); },
-	async updateOne(collectionName, filter, update){ return this._updateDocuments(collectionName, filter, update, false); },
-	_updateDocuments(collectionName, filter, update, multi=false){ let matchedCount = 0, modifiedCount = 0;
-		if(!this.collections[collectionName]){ throw "Collection \""+collectionName+"\" not exists"; return; }
-		for (let key in this.collections[collectionName].data){
-		    if (mongo_match(this.collections[collectionName].data[key], filter)){ matchedCount++;
-			  if(mongo_applyUpdate(this.collections[collectionName].data[key], update)){ modifiedCount++; } if(!multi) break;
-		    }
-		}
-		return { matchedCount, modifiedCount };
+	async updateOne(cName, filter, update){ return this._updateDocuments(cName, filter, update, false); },
+	async updateMany(cName, filter, update){ return this._updateDocuments(cName, filter, update, true); },
+	_updateDocuments(cName, filter, update, multi=false){ let matched = 0, modified = 0;
+		if(!this.collections[cName]){ throw "Collection \""+cName+"\" not exists"; return; }
+		let cData = this.collections[cName].data;
+		for(let key in cData){
+		    if(mongo_match(cData[key], filter)){ matched++;
+			  if(mongo_applyUpdate(cData[key], update)){ modified++; } if(!multi) break; }
+		} return { ok:modified?true:false, matched, modified };
 	},
 
- 	replace(collectionName, filter={}, replacement={}, options={}){ return this._replaceDocuments(collectionName, filter, replacement, options); },
-	replaceOne(collectionName, filter={}, replacement={}, options={}){ return this._replaceDocuments(collectionName, filter, replacement, options); },
-	async _replaceDocuments(collectionName, filter={}, replacement={}, options={}, multi=false){ let resp={ modifiedCount:0, upsertedCount:0, matchedCount:0, ok:false };
-		if(!this.collections[collectionName]){ throw "Collection \""+collectionName+"\" not exists"; return; }
-        for (let key in this.collections[collectionName].data){
-			if (mongo_match(this.collections[collectionName].data[key], filter)){
-				if(replacement._id && replacement._id !== key){ resp.reason="Cannot replace the _id field of the document"; return resp; }
-				replacement._id = key; this.collections[collectionName].data[key] = replacement;
-				resp.matchedCount++; resp.modifiedCount++; if (!multi) break;
+ 	replace(cName, filter={}, replacement={}, options={}){ return this._replaceDocuments(cName, filter, replacement, options); },
+	replaceOne(cName, filter={}, replacement={}, options={}){ return this._replaceDocuments(cName, filter, replacement, options); },
+	async _replaceDocuments(cName, filter={}, replacement={}, options={}, multi=false){ let resp={ modified:0, upserted:0, matched:0, ok:false };
+		if(!this.collections[cName]){ throw "Collection \""+cName+"\" not exists"; return; }
+		let cData = this.collections[cName].data;
+        for(let key in cData){
+			if(mongo_match(cData[key], filter)){
+				if(replacement.id && replacement.id !== key){ resp.reason="Cannot replace the id field of the document"; return resp; }
+				replacement.id = key; cData[key] = replacement;
+				resp.matched++; resp.modified++; if (!multi) break;
 			}
 		}
-		if(resp.matchedCount === 0 && options.upsert){ if(filter._id &&!("_id" in replacement)){ replacement._id=filter._id; }
-			let resp1 = await this._insertDocuments(collectionName, [replacement], false); resp.upsertedCount=resp1.insertedCount;
+		if(resp.matched === 0 && options.upsert){ if(filter.id &&!("id" in replacement)){ replacement.id=filter.id; }
+			let resp1 = await this._insertDocuments(cName, [replacement], false); resp.upserted=resp1.inserted;
 			resp.upsertedIds=resp1.insertedIds; if(resp1.insertedIds.length===1){ resp.upsertedId=resp1.insertedId; } }
 		resp.ok=true; return resp;
     },
 
-	async deleteOne(collectionName, filter={}){ return this._deleteDocuments(collectionName, filter, true); },
-    async deleteMany(collectionName, filter={}){ return this._deleteDocuments(collectionName, filter, false); },
-    _deleteDocuments(collectionName, filter={}, isdeleteOne = false){ let deletedCount = 0;
-	    if(!this.collections[collectionName]){ throw "Collection \""+collectionName+"\" not exists"; return; }
-        for (let key in this.collections[collectionName].data){
-            if (mongo_match(this.collections[collectionName].data[key], filter)){
-                delete this.collections[collectionName].data[key]; deletedCount++; if(isdeleteOne){ break; }
-            }
-        } return { deletedCount, ok:true };
+	async deleteOne(cName, filter={}){ return this._deleteDocuments(cName, filter, true); },
+    async deleteMany(cName, filter={}){ return this._deleteDocuments(cName, filter, false); },
+    _deleteDocuments(cName, filter={}, isdeleteOne = false){ let deleted = 0;
+	    if(!this.collections[cName]){ throw "Collection \""+cName+"\" not exists"; return; }
+		let cData = this.collections[cName].data;
+        for(let key in cData){
+            if(mongo_match(cData[key], filter)){ delete cData[key]; deleted++; if(isdeleteOne){ break; } }
+        } return { ok:deleted?true:false, deleted };
     },
-	countDocuments(collectionName, filter={}){ return this.elemsCount(collectionName, filter); },
+	countDocuments(cName, filter={}){ return this.elemsCount(cName, filter); },
 
-	async stats(collectionName){ if(collectionName===undefined||collectionName===null||collectionName===""){ return this._CalcStats(); }
-		else{ return this._CalcCollectionStats(collectionName); } return resp; },
+	async stats(cName){ if(cName===undefined||cName===null||cName===""){ return this._CalcStats(); }
+		else{ return this._CalcCollectionStats(cName); } return resp; },
 
 	// ====== other functions =====
-	count(collectionName, filter={}){ return this.elemsCount(collectionName, filter); },
-	async elemsCount(collectionName, filter={}){ let counter=0;
-		if(!this.collections[collectionName]){ throw "Collection \""+collectionName+"\" not exists"; return; }
-		for (let key in this.collections[collectionName].data){
-			if(mongo_match(this.collections[collectionName].data[key], filter)){ counter++; }
+	count(cName, filter={}){ return this.elemsCount(cName, filter); },
+	async elemsCount(cName, filter={}){ let counter=0;
+		if(!this.collections[cName]){ throw "Collection \""+cName+"\" not exists"; return; }
+		let cData = this.collections[cName].data;
+		for(let key in cData){
+			if(mongo_match(cData[key], filter)){ counter++; }
 		} return counter; },
-	_CalcCollectionStats(collectionName){ let resp={ns:"ram."+collectionName,size:0,count:0,avgObjSize:0,storageSize:0,totalIndexSize:0,totalSize:0};
-			if(!this.collections[collectionName]){ resp.ns=null; return resp; }
-	    for(let id in this.collections[collectionName].data){ resp.count++;
-					resp.size += _CalcSizeOfDucument(this.collections[collectionName].data[id]); }
-			resp.totalSize = resp.storageSize = resp.size; resp.avgObjSize=Math.floor(resp.size/resp.count);
-			if(isNaN(resp.avgObjSize)){ resp.avgObjSize=0; } return resp; },
-	_CalcStats(){ this._stats.collections=this._stats.dataSize=0; let docscount=0; let calcresp={};
-	    for(let name in this.collections){ calcresp=this._CalcCollectionStats(name); this._stats.collections++;
+		
+	_CalcCollectionStats(cName, fnCalc=_CalcSizeOfDucument){
+		let resp={ns:"ram."+cName,size:0,count:0,avgObjSize:0,storageSize:0,totalIndexSize:0,totalSize:0};
+		if(!this.collections[cName]){ resp.ns=null; return resp; }
+		let cData = this.collections[cName].data;
+	    for(let id in cData){ resp.count++; resp.size += fnCalc(cData[id]); }
+		resp.totalSize = resp.storageSize = resp.size; resp.avgObjSize=Math.floor(resp.size/resp.count);
+		if(isNaN(resp.avgObjSize)){ resp.avgObjSize=0; } return resp; },
+		
+	_CalcStats(fnCalc=_CalcSizeOfDucument){ this._stats.collections=this._stats.dataSize=0; let docscount=0; let calcresp={};
+	    for(let name in this.collections){ calcresp=this._CalcCollectionStats(name, fnCalc); this._stats.collections++;
 					this._stats.dataSize += calcresp.size; docscount+=calcresp.count; }
 			this._stats.totalSize = this._stats.storageSize = this._stats.dataSize;
 			this._stats.avgObjSize=Math.floor(this._stats.dataSize/docscount);
@@ -124,7 +142,12 @@ let engine = {
 		async revokeRoles(user, roles=[]){ return []; },
 		async getRolesList(){ return ["root"]; },
 	}, quickSort: quickSort_v2,
+	//_newCollection(name, opts={}){ return new Collection(name, opts); },
 };
+
+// ======================== Engine functions ========================
+
+function FastCheckID(filter={}){ return typeof(filter.id)==="number"||typeof(filter.id)==="string"; }
 
 function mongo_match(document, filter){
 	for (let key in filter){
@@ -177,15 +200,15 @@ function mongo_matchField(value, conditions){
 	} return true;
 }
 
-function mongo_projectFields(document, fields){ document = JSON.parse(JSON.stringify(document)); let projected = {};
+function mongo_projectFields(document, fields){ document=FastClone(document); let projected = {};
 
     let inclusionFields = Object.keys(fields).filter(key => fields[key] === 1);
     let exclusionFields = Object.keys(fields).filter(key => fields[key] === 0);
 
     if (inclusionFields.length > 0 && exclusionFields.length > 0) {
         // MongoDB позволяет исключать только поле _id, когда другие поля включены
-        if (!(exclusionFields.length === 1 && exclusionFields[0] === '_id')) {
-            throw new Error('Cannot mix include and exclude fields, except to exclude _id.');
+        if (!(exclusionFields.length === 1 && exclusionFields[0] === 'id')) {
+            throw new Error('Cannot mix include and exclude fields, except to exclude id.');
         }
     }
 
@@ -208,7 +231,7 @@ function mongo_projectFields(document, fields){ document = JSON.parse(JSON.strin
             }
         }
         // Если _id не указано, добавим его по умолчанию
-        if (!("_id" in fields)){ projected['_id'] = document['_id']; }
+        if (!("id" in fields)){ projected['id'] = document['id']; }
     }else{
         projected = {...document};
         for (let key of exclusionFields) {
@@ -227,17 +250,37 @@ function mongo_projectFields(document, fields){ document = JSON.parse(JSON.strin
 function mongo_applyUpdate(document, update){ ismodified=false;
     for (let operator in update){
         switch (operator){
-            case '$set':
-                for (let key in update.$set){
-                    _setNestedValue(document, key, update.$set[key]);
-                } ismodified=true; break;
-            case '$inc':
+            case '$set': {
+                for(let key in update.$set){ _setNestedValue(document, key, update.$set[key]); } 
+				ismodified=true; break; }
+            case '$inc': { // Инкремент
                 for (let key in update.$inc){
-                    let currentVal = _getNestedValue(document, key);
-                    if (typeof currentVal === 'number'){
-                        _setNestedValue(document, key, currentVal + update.$inc[key]);
-                    }
-                } ismodified=true; break;
+                    let currentVal = _getNestedValue(document, key) || 0;
+                    if(typeof currentVal === 'number'){ _setNestedValue(document, key, currentVal + update.$inc[key]); }
+				} ismodified=true; break; }
+			case '$mul': { // Умножение
+                for (let key in update.$mul){
+                    let currentVal = _getNestedValue(document, key) || 0;
+                    if(typeof currentVal === 'number'){ _setNestedValue(document, key, currentVal * update.$mul[key]); }
+				} ismodified=true; break; }
+			case '$unset': { // Удаление полей
+                for(let key in update.$unset){ let parts = key.split('.'); let target = document;
+					console.log("$unset:", parts);
+                    for(let i = 0; i < parts.length-1; i++){ target = target[parts[i]]; if(!target) break; }
+					console.log("$unset:", parts[parts.length-1], target);
+                    if(target && parts[parts.length-1] in target){ delete target[parts[parts.length-1]]; ismodified = true; }
+                } break; }
+			case '$push': { // Добавление в массив
+                for (let key in update.$push){ let arr = _getNestedValue(document, key);
+                    if(arr === undefined){ _setNestedValue(document, key, [update.$push[key]]); ismodified = true; } 
+					else if(Array.isArray(arr)){ arr.push(update.$push[key]); ismodified = true; }
+                } break; }
+			case '$pop': { // Удаление из начала или конца массива
+				for(let key in update.$pop){ let arr = _getNestedValue(document, key);
+					if(Array.isArray(arr) && arr.length > 0){
+						if(update.$pop[key] === 1){ arr.pop(); ismodified = true; } // Удалить последний
+						else if(update.$pop[key] === -1){ arr.shift(); ismodified = true; } } //Удалить первый
+				} break; }
         }
     } return ismodified;
 }
@@ -248,8 +291,23 @@ function _getNestedValue(obj, path){ if(typeof(path)==='string'){ if (!path.incl
 function _setNestedValue(obj, path, value){ if(typeof(path)==='string'){ if (path.includes('.')){ path = path.split('.'); }else{ path=[path]; } }
     for (let i = 0; i < path.length - 1; i++){ let key = path[i];
 			if(obj[key] === undefined){ obj[key] = {}; } obj = obj[key]; } obj[path[path.length - 1]] = value; }
+			
+//let myCBOR = require("../lib/myCBOR.js");
+//function _CalcSizeOfDucument(doc){ return Buffer.from(JSON.stringify(doc), 'utf8').length; } //медленная
+//function _CalcSizeOfDucument(doc){ return myCBOR.serialize(doc).length; } //самая медленная
+function _CalcSizeOfDucument(doc){ return calcCBORSzOf(doc); }
 
-function _CalcSizeOfDucument(doc){ return Buffer.from(JSON.stringify(doc), 'utf8').length; }
+function calcCBORLenSz(len=0){ if(len <= 23) return 1; if(len <= 0xFF) return 2; if(len <= 0xFFFF) return 3; if(len <= 0xFFFFFFFF) return 5; return 9; }
+
+function calcCBORSzOf(obj){ if(obj === null || obj === undefined || typeof obj === 'boolean') return 1;
+    if(typeof(obj) === 'number'){ if(Number.isInteger(obj)){ return calcCBORLenSz(Math.abs(obj)); } return 9; } // double
+    if(typeof(obj) === 'string'){ const len = Buffer.byteLength(obj, 'utf8'); return calcCBORLenSz(len) + len; }
+    if(Buffer.isBuffer(obj)){ return calcCBORLenSz(obj.length) + obj.length; }
+    if(Array.isArray(obj)){ let size = calcCBORLenSz(obj.length); for(const item of obj) size += calcCBORSzOf(item); return size; }
+    if(typeof(obj) === 'object'){ const keys = Object.keys(obj); let size = calcCBORLenSz(keys.length);
+        for(const key of keys){ size += calcCBORSzOf(key); size += calcCBORSzOf(obj[key]); } return size; } return 0; }
+
+function FastClone(doc={}, depth=0){ return {...doc}; } //JSON.parse(JSON.stringify(doc));
 
 function quickSort_v2(items, sortField, sortOrder){
     const stack = []; let left = 0, right = items.length - 1;

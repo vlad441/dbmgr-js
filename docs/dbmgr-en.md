@@ -1,38 +1,55 @@
-## dbmgr2 v0.0.2 Documentation
+## dbmgr-js v0.0.3-x Documentation
 
 ## List of Methods
 
-- [Constructor: dbmgr_create(engine?, connection?)](#constructor-dbmgr_createengine-connection)
-	- [dbmgr.get(collectionName, id)](#dbmgrgetcollectionname-id)
-	- [dbmgr.set(collectionName, id, replacement)](#dbmgrsetcollectionname-id-replacement)
+- [Constructor: Create(engine?, connection?, options?)](#constructor-createengine-connection-options)
+	- [dbmgr.listTables()](#dbmgrlisttables)
+	- [dbmgr.get()](#dbmgrget)
+	- [dbmgr.has()](#dbmgrhas)
+	- [dbmgr.set()](#dbmgrset)
+	- [dbmgr.update()](#dbmgrupdate)
+	- [dbmgr.increment()](#dbmgrincrement)
+	- [dbmgr.updateEx()](#dbmgrupdateex)
 	- [dbmgr.setCollectionOpts()](#dbmgrsetcollectionopts)
 	- [dbmgr.import()](#dbmgrimport)
+	- [dbmgr.saveDb()](#dbmgrsavedb)
+	- [dbmgr.loadDb()](#dbmgrloaddb)
 - [MongoDB API specification wrapper](#mongodb-api-specification-wrapper)
 	- [dbmgr.collection(collectionName)](#dbmgrcollectioncollectionname)
 	- [dbmgr.getCollection()](#dbmgrgetcollection)
 	- [Constructor: Collection](#constructor-collection)
 		- [collection.get()](#collectionget)
-		- [collection.set()](#collectionfind)
+		- [collection.has()](#collectionhas)
+		- [collection.set()](#collectionset)
+		- [collection.update()](#collectionupdate)
+		- [collection.increment()](#collectionincrement)
+		- [collection.updateEx()](#collectionupdateex)
+		- [collection.getField()](#collectiongetfield)
+		- [collection.getFields()](#collectiongetfields)
+		- [collection.setField()](#collectionsetfield)
+		- [collection.incField()](#collectionincfield)
 		- [collection.find()](#collectionfind)
 		- [collection.findOne()](#collectionfindone)
 		- [collection.updateOne()](#collectionupdateone)
 		- [collection.updateMany()](#collectionupdatemany)
-		- [collection.update()](#collectionupdate)
 		- [collection.replaceOne()](#collectionreplaceone)
 		- [collection.replace()](#collectionreplace)
 		- [collection.insertOne()](#collectioninsertone)
-		- [collection.insertMany()](#collectioninsertmany)
 		- [collection.insert()](#collectioninsert)
+		- [collection.insertMany()](#collectioninsertmany)
 		- [collection.deleteOne()](#collectiondeleteone)
 		- [collection.deleteMany()](#collectiondeletemany)
 		- [collection.delete()](#collectiondelete)
-		- [collection.countDocuments()](#collectioncountdocuments)
+		- [collection.elemsCount()](#collectionelemscount)
 		- [collection.count()](#collectioncount)
+		- [collection.countDocuments()](#collectioncountdocuments)
 		- [collection.stats()](#collectionstats)
+		- [collection.sqlQuery()](#collectionsqlquery)
+		- [collection.sqlFind()](#collectionsqlfind)
+		- [collection.sqlCount()](#collectionsqlcount)
+	- [DBMgr.sqltools](#dbmgrsqltools)
 	- [dbmgr.connect()](#dbmgrconnect)
-	- [dbmgr.disconnect()](#dbmgrconnect)
-	- [dbmgr.createCollection(collectionName)](#dbmgrcreatecollectioncollectionname)
-	- [dbmgr.dropCollection(collectionName)](#dbmgrdropcollectioncollectionname)
+	- [dbmgr.close()](#dbmgrclose)
 	- [dbmgr.listDatabases()](#dbmgrlistdatabases)
 	- [dbmgr.listCollections()](#dbmgrlistcollections)
 	- [dbmgr.createCollection()](#dbmgrcreatecollection)
@@ -41,21 +58,24 @@
 	- [dbmgr.findOne()](#dbmgrfindone)
 	- [dbmgr.updateOne()](#dbmgrupdateone)
 	- [dbmgr.updateMany()](#dbmgrupdatemany)
-	- [dbmgr.update()](#dbmgrupdate)
-	- [dbmgr.replace()](#dbmgrreplace)
 	- [dbmgr.replaceOne()](#dbmgrreplaceone)
+	- [dbmgr.replace()](#dbmgrreplace)
 	- [dbmgr.insertOne()](#dbmgrinsertone)
 	- [dbmgr.insertMany()](#dbmgrinsertmany)
 	- [dbmgr.insert()](#dbmgrinsert)
 	- [dbmgr.deleteOne()](#dbmgrdeleteone)
 	- [dbmgr.deleteMany()](#dbmgrdeletemany)
-	- [dbmgr.elemsCount()](#dbmgrupdate)
+	- [dbmgr.elemsCount()](#dbmgrelemscount)
 	- [dbmgr.countDocuments()](#dbmgrcountdocuments)
 	- [dbmgr.count()](#dbmgrcount)
 	- [dbmgr.stats()](#dbmgrstats)
 
-## Constructor: dbmgr_create(engine?, connection?)
-- `engine` *{String}* Name of the used database engine. Currently, only `ram` and `mongodb` are supported.
+## Constructor: Create(engine?, connection?, options?)
+`DBMgr.Create()` returns a `dbmgr` instance. The default engine is `ram`.
+
+The third argument `options` is reserved. Available operations depend on the engine.
+
+- `engine` *{String}* `ram`, `mongodb`, `mysql`, `rpc-client`.
 - `connection` *{Object}* Connection data for a remote repository (if the specified engine uses such a repository).
 	- `uri` *{String}* Connection via uri to the `mongodb` database. If this parameter is specified, other parameters are ignored.
 	- `host` *{String}* Address or IP of the host.
@@ -66,40 +86,65 @@
 	- `tls` *{Boolean}* Use a connection via TLS. Default: true.
 	- `tlsAllowInvalidCertificates` *{Boolean}* Accept self-signed certificates. Default: true.
 
-This constructor is returned as a method when importing the library, this method returns the main `dbmgr` object. This object may have additional methods for more convenient data handling.
-**Returns**: `{dbmgr<Object>}`: an instance of the `dbmgr` object
+```js
+const DBMgr = require("./dbmgr.js");
+const dbmgr = DBMgr.Create();
+const users = dbmgr.collection("users");
 
-### dbmgr.get(collectionName, id, replacement)
-- `collectionName` {String} Name of the collection.
-- `id` {String|Number} Identifier of the document in the collection.
-- `replacement` {Document<Object>} New Document.
+(async function(){
+	await users.insert({id:"u1", name:"Alex", balance:100});
+	await users.incField("u1", "balance", -25);
+	console.log(await users.getField("u1", "balance")); // 75
+	console.log(await dbmgr.has("users", "u1")); // true
+})();
+```
 
-Fetches a document from the collection by its identifier.
-**Returns**: `Promise {Document<Object>|null}`
+### dbmgr.listTables()
+Alias of [dbmgr.listCollections()](#dbmgrlistcollections).
 
-### dbmgr.set(collectionName, id)
-- `collectionName` {String} Name of the collection.
-- `id` {String|Number} Identifier of the document in the collection.
+### dbmgr.get()
+`dbmgr.get(collectionName, id, fields={})` — returns a document by `id` or `null`. Use `{name:1}` to include fields or `{balance:0}` to exclude them.
 
-Replaces a document in the collection. If it does not find a document with the specified `id`, it inserts a new document.
-**Returns**: `Promise {Object}`
+### dbmgr.has()
+`await dbmgr.has(collectionName, id)` — `true` / `false`. Requests only `id`.
+
+### dbmgr.set()
+`dbmgr.set(collectionName, id, document={})` — `replaceOne(collectionName, {id}, document, {upsert:true})`. Replaces the entire document or inserts a new one. Use `update()` to change individual fields.
+
+### dbmgr.update()
+`dbmgr.update(collectionName, filter, data)` — `updateOne(collectionName, filter, {$set:data})`.
+
+For `update()` and `increment()`, a `String`, `Number` or `BigInt` value becomes `{id:value}`. Each method returns the engine’s `updateOne()` result.
+
+### dbmgr.increment()
+`dbmgr.increment(collectionName, filter, data)` — `updateOne(collectionName, filter, {$inc:data})`.
+
+Adds deltas to numeric fields of the first match. Requires engine support for `$inc`.
+
+### dbmgr.updateEx()
+`dbmgr.updateEx(collectionName, filter, update)` — passes operators directly to `updateOne()` without wrapping them in `$set`. To match an ID, pass an object `{id}`.
+
+```js
+await dbmgr.update("users", "u1", {name:"Max"});
+await dbmgr.increment("users", "u1", {balance:50});
+await dbmgr.updateEx("users", {id:"u1"}, {$set:{active:true}, $inc:{balance:-10}});
+```
 
 ### dbmgr.setCollectionOpts()
-- `collectionName` {String} Collection name.
-- `options` *{Object}* Options to set.
-	- `autoincrement` *{Boolean}* Determines whether to use auto-increment when inserting documents.
-	By default, in the `ram` engine it's set to: true; in others: false.
+`dbmgr.setCollectionOpts(collectionName, opts={})` — updates an existing collection’s options and returns `true` synchronously. RAM defaults to `autoincrement:true` and `nextid:0`.
 
-Sets options for a specific collection. This method is returned when importing the library and returns the main `dbmgr` object. This object might have additional methods for more convenient data handling.
-**Returns**: `{dbmgr<Object>}`: an instance of the `dbmgr` object.
+`dbmgr.setCollectionOpts("users", {autoincrement:true, nextid:100});`
 
 ### dbmgr.import()
-- `dbmgr` {dbmgr<*Object*>} Instance of the `dbmgr` object from which the import is to be performed.
+`await dbmgr.import(srcMgr)` — reads collections from `srcMgr` and calls `createCollection()` and `insertMany()` on the current instance. Collections are processed concurrently and loaded into memory in full.
 
-Performs an import of collections with documents from the specified `dbmgr` instance into the current instance.
-**Returns**: `Promise {Object}`
+`import()`, `saveDb()` and `loadDb()` return `Promise<{collections, elems}>`. Counts refer to input collections and documents.
 
-> NOTE: The current implementation of this function assumes that memory equal to the imported data will be required.
+### dbmgr.saveDb()
+`await dbmgr.saveDb(path="./db.cbor")` — collects all documents as `{collectionName:[...]}` and starts writing CBOR. The promise resolves before the write completes. Errors from the `fs.writeFile()` callback are ignored.
+
+### dbmgr.loadDb()
+`await dbmgr.loadDb(path="./db.cbor")` — reads CBOR synchronously, creates collections and calls `insertMany()` without awaiting it. Existing data is retained. `elems` does not confirm successful insertion.
 
 ## MongoDB API specification wrapper
 These methods are a partial imitation of the [specification](https://mongodb.github.io/node-mongodb-native/6.1/classes/Db.html) of the MongoDB API, allowing the use of the same syntax when switching between different databases.
@@ -110,32 +155,122 @@ These methods are a partial imitation of the [specification](https://mongodb.git
 Calls the constructor [Constructor: Collection](#constructor-collection)
 ### dbmgr.getCollection()
 Alias for the method [dbmgr.collection()](#dbmgrcollectioncollectionname)
+
 ### Constructor: Collection
-This constructor returns an instance of the collection object, which contains links to `dbmgr` methods for working with a specific collection. It is an imitation of `db.collection()` from the [specification](https://mongodb.github.io/node-mongodb-native/6.1/classes/Collection.html) of the MongoDB API.
+`new DBMgr.Collection(dbmgr, "users")` is equivalent to `dbmgr.collection("users")`. RAM creates a missing collection automatically. Methods use `this.cName` as the first manager argument.
+
 ##### collection.get()
+`collection.get(id, fields={})` — [dbmgr.get()](#dbmgrget)
+
+##### collection.has()
+`collection.has(id)` — [dbmgr.has()](#dbmgrhas)
+
 ##### collection.set()
-##### collection.find()
-##### collection.findOne()
-##### collection.updateOne()
-##### collection.updateMany()
+`collection.set(id, document={})` — [dbmgr.set()](#dbmgrset)
+
 ##### collection.update()
+`collection.update(filter, data)` — [dbmgr.update()](#dbmgrupdate)
+
+##### collection.increment()
+`collection.increment(filter, data)` — [dbmgr.increment()](#dbmgrincrement)
+
+##### collection.updateEx()
+`collection.updateEx(filter, update)` — [dbmgr.updateEx()](#dbmgrupdateex)
+
+##### collection.getField()
+`collection.getField(id, field)` — returns a top-level field value. A missing document yields `null`, a missing field yields `undefined`.
+
+##### collection.getFields()
+`collection.getFields(field)` — collects one field into an array via `mgr.raw.find()`. The default RAM manager has no `mgr.raw`. For RAM use
+
+```js
+const names = (await users.find({}, {fields:{name:1}})).map(u => u.name);
+```
+
+##### collection.setField()
+`collection.setField(id, field, value)` — `collection.update(id, {[field]:value})`.
+
+`await users.setField("u1", "name", "Alex");`
+
+##### collection.incField()
+`collection.incField(id, field, value)` — `collection.increment(id, {[field]:value})`.
+
+`await users.incField("u1", "balance", -25);`
+
+##### collection.find()
+`collection.find(filter={}, options={})` — [dbmgr.find()](#dbmgrfind)
+
+##### collection.findOne()
+`collection.findOne(filter={}, options={})` — [dbmgr.findOne()](#dbmgrfindone)
+
+##### collection.updateOne()
+`collection.updateOne(filter={}, update={})` — [dbmgr.updateOne()](#dbmgrupdateone)
+
+##### collection.updateMany()
+`collection.updateMany(filter={}, update={})` — [dbmgr.updateMany()](#dbmgrupdatemany)
+
 ##### collection.replaceOne()
+`collection.replaceOne(filter={}, replacement={}, options={})` — [dbmgr.replaceOne()](#dbmgrreplaceone)
+
 ##### collection.replace()
+`collection.replace(filter={}, replacement={}, options={})` — [dbmgr.replaceOne()](#dbmgrreplaceone)
+
 ##### collection.insertOne()
-##### collection.insertMany()
+`collection.insertOne(document={}, options={})` — [dbmgr.insertOne()](#dbmgrinsertone)
+
 ##### collection.insert()
+`collection.insert(document={}, options={})` — [dbmgr.insertOne()](#dbmgrinsertone)
+
+##### collection.insertMany()
+`collection.insertMany(documents, options={})` — [dbmgr.insertMany()](#dbmgrinsertmany). The wrapper does not forward `options`.
+
 ##### collection.deleteOne()
+`collection.deleteOne(filter={})` — [dbmgr.deleteOne()](#dbmgrdeleteone)
+
 ##### collection.deleteMany()
+`collection.deleteMany(filter={})` — [dbmgr.deleteMany()](#dbmgrdeletemany)
+
 ##### collection.delete()
-##### collection.countDocuments()
+`collection.delete(filter={})` — [dbmgr.deleteOne()](#dbmgrdeleteone). Also accepts an `id`. An empty filter deletes the first document.
+
+##### collection.elemsCount()
+`collection.elemsCount(filter={})` — [dbmgr.elemsCount()](#dbmgrelemscount)
+
 ##### collection.count()
+`collection.count(filter={})` — [dbmgr.elemsCount()](#dbmgrelemscount)
+
+##### collection.countDocuments()
+`collection.countDocuments(filter={})` — [dbmgr.elemsCount()](#dbmgrelemscount)
+
 ##### collection.stats()
+`collection.stats()` — [dbmgr.stats()](#dbmgrstats)
+
+The next three methods require `mgr.sql()` (available in `mysql`, absent in `ram`). SQL fragments are interpolated verbatim. Use trusted values only.
+
+##### collection.sqlQuery()
+`collection.sqlQuery(queryStr="", fields="*")` — `SELECT <fields> FROM <collection> <queryStr>`.
+
+##### collection.sqlFind()
+`collection.sqlFind(condStr="", fields="*")` — `SELECT <fields> FROM <collection> [WHERE <condStr>]`.
+
+##### collection.sqlCount()
+`collection.sqlCount(condStr="")` — `SELECT COUNT(*) FROM <collection> [WHERE <condStr>]`. Returns the raw `mgr.sql()` result without extracting a number.
+
+### DBMgr.sqltools
+Module helpers. `SQLCondsToFilter()` converts conditions without `WHERE` to a `find()` filter. Only a subset of SQL is supported.
+
+```js
+const filter = DBMgr.sqltools.SQLCondsToFilter("balance >= 50");
+const items = await users.find(filter);
+```
+
+Other exports include `SQL_to_MQL(sql)`, `MQL_to_SQL(cmd, cName, filter, opts, doc)`, `MQL_filter(filter)`.
 
 ### dbmgr.connect()
 Establishes a connection to the database. After the connection is established, other operations with the database can be performed.
 **Returns**: `Promise {Boolean}`
 
-### dbmgr.disconnect()
+### dbmgr.close()
 Closes the connection to the database.
 **Returns**: `Promise {Boolean}`
 
@@ -192,9 +327,6 @@ Updates the first found document in the collection based on the specified filter
 Updates documents in the collection based on the specified filter and update instructions. Returns the number of updated documents.
 **Returns**: `Promise {Object}`
 
-### dbmgr.update()
-Alias for [dbmgr.updateOne()](#dbmgrupdateone)
-
 ### dbmgr.replaceOne()
 - `collectionName` *{String}* Collection name.
 - `filter` *{Object}* Criteria for filtering documents.
@@ -221,7 +353,7 @@ Inserts a new document into the collection.
 Inserts multiple documents into the collection.
 **Returns**: `Promise {Object}`
 
-### insert()
+### dbmgr.insert()
 Alias for [dbmgr.insertOne()](#dbmgrinsertone)
 
 ### dbmgr.deleteOne()
@@ -246,10 +378,10 @@ Counts documents in the collection based on the specified filter.
 **Returns**: `Promise {Number}`
 
 ### dbmgr.countDocuments()
-Alias for [dbmgr.elemsCount()](#dbmgrupdate)
+Alias for [dbmgr.elemsCount()](#dbmgrelemscount)
 
 ### dbmgr.count()
-Alias for [dbmgr.elemsCount()](#dbmgrupdate)
+Alias for [dbmgr.elemsCount()](#dbmgrelemscount)
 
 ### dbmgr.stats()
 - `collectionName` *{String}* Collection name.

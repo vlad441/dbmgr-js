@@ -1,7 +1,12 @@
 const dgram = require('dgram'); const net = require('net'); const os = require('os');const Raft = require('raft');
 //Алгоритмы распределенного консенсуса: Raft, Paxos, Zab (Zookeeper Atomic Broadcast), PBFT (Practical Byzantine Fault Tolerance), Tendermint
-//Алгоритмы распределенного консенсуса без лидера: CRDTs, Dynamo-Style Consistency(Apache Cassandra, Amazon DynamoDB)
-//Протокол Weaviate?
+//Алгоритмы распределенного консенсуса без лидера: CRDTs, Gossip, Dynamo-Style Consistency(Apache Cassandra, Amazon DynamoDB)
+//Слой сетевого взаимодействия: Full-Mesh, DHT, etc. //Протокол Weaviate?
+
+function isLoopTermGreater(term1, term2){ return ((term2 - term1) | 0) > 0; } //Serial Number Arithmetic
+function TermIncrement(oldTerm){ return (oldTerm+1) >>> 0; }
+
+//console.log(isTermGreater(4294967295, 0));
 
 // Функция для получения локального IP-адреса
 function getLocalIp() {
